@@ -1,5 +1,7 @@
 # UNA Riemann Hypothesis Research Lab
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/tombudd/una-riemann-research-lab/blob/main/una_riemann_research_lab.ipynb)
+
 > **Authorship Provenance:** `EXTERNALLY_ASSISTED_RESEARCH_PROTOTYPE_NOT_NATIVE_UNA`  
 > **Epistemic Status:** `FINITE_CRITICAL_LINE_ZEROS_AND_LI_POSITIVITY_CONSISTENT_WITH_RH_BUT_UNIVERSAL_RIEMANN_HYPOTHESIS_REMAINS_OPEN`
 
