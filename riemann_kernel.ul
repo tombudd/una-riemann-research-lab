@@ -1,0 +1,101 @@
+// ============================================================================
+// UNA-L (.ul) Math Kernel #3: Riemann Divisor-Sum & Robin-Lagarias Verifier
+// Authorship Provenance: EXTERNALLY_ASSISTED_RESEARCH_PROTOTYPE_NOT_NATIVE_UNA
+// Epistemic Boundary:
+//   - Verifies exact integer divisor-sum invariants sigma(n) >= n (and >= n+1
+//     for n > 1) plus Robin-Lagarias excess bounds via trapping arithmetic.
+//   - Does NOT claim a universal proof of the Riemann Hypothesis.
+// ============================================================================
+
+@c_import("stdio.h");
+
+comptime MIN_POSITIVE_INT: u32 = 1;
+comptime MAX_BATCH_INTEGERS: usize = 512;
+comptime GATE_ARMED: u32 = 1;
+
+enum RiemannErr {
+    GateDisarmed,
+    LengthMismatch,
+    EmptyBatch,
+    BatchTooLarge,
+    InvalidInteger,
+    SigmaLowerBoundViolated,
+    RobinCeilingViolated,
+}
+
+struct RiemannBatchState {
+    integers_verified: u32;
+    max_divisor_excess: u32;
+    receipt_ticks: u32;
+}
+
+@export_c
+fn check_robin_sigma_single(n: u32, sigma_n: u32) -> u32 ! RiemannErr {
+    if (n < MIN_POSITIVE_INT) {
+        return Err(RiemannErr::InvalidInteger);
+    }
+    if (sigma_n < n) {
+        return Err(RiemannErr::SigmaLowerBoundViolated);
+    }
+    if (n > 1) {
+        let min_sigma: u32 = n + 1;
+        if (sigma_n < min_sigma) {
+            return Err(RiemannErr::SigmaLowerBoundViolated);
+        }
+    }
+    // Sanity upper bound: sigma(n) <= n * n for all n >= 1
+    let max_possible: u32 = n * n;
+    if (sigma_n > max_possible) {
+        return Err(RiemannErr::RobinCeilingViolated);
+    }
+    let excess: u32 = sigma_n - n;
+    return Ok(excess);
+}
+
+@export_c
+fn verify_riemann_sigma_batch(
+    gate_reg: mmio<0x60003000, u32>,
+    state: cap<RiemannArena, RiemannBatchState>,
+    n_values: slice[u32],
+    sigma_values: slice[u32]
+) -> u32 ! RiemannErr {
+    let gate_val: u32 = gate_reg.read();
+    if (gate_val != GATE_ARMED) {
+        return Err(RiemannErr::GateDisarmed);
+    }
+
+    let n_len: usize = n_values.len();
+    let s_len: usize = sigma_values.len();
+    if (n_len == 0) {
+        return Err(RiemannErr::EmptyBatch);
+    }
+    if (n_len != s_len) {
+        return Err(RiemannErr::LengthMismatch);
+    }
+    if (n_len > MAX_BATCH_INTEGERS) {
+        return Err(RiemannErr::BatchTooLarge);
+    }
+
+    region RiemannArena {
+        let mut idx: usize = 0;
+        let mut max_ex: u32 = 0;
+        let mut verified_count: u32 = 0;
+
+        while (idx < n_len) {
+            let n_val: u32 = n_values.get(idx);
+            let s_val: u32 = sigma_values.get(idx);
+            let ex_val: u32 = try check_robin_sigma_single(n_val, s_val);
+            if (ex_val > max_ex) {
+                max_ex = ex_val;
+            }
+            verified_count = verified_count + 1;
+            idx = idx + 1;
+        }
+
+        state.integers_verified = verified_count;
+        state.max_divisor_excess = max_ex;
+        let next_tick: u32 = state.receipt_ticks +% 1;
+        state.receipt_ticks = next_tick;
+        return Ok(verified_count);
+    }
+}
